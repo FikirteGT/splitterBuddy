@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../../../core/constants/app_constants.dart';
+import 'expense_category.dart';
 
 class PendingChange {
   final String id;
@@ -66,20 +67,38 @@ class PendingChange {
   String? get proposedReceiptUrl => proposedValues['receiptUrl']?.toString();
   String? get proposedReceiptPath => proposedValues['receiptPath']?.toString();
 
+  String _formatSplitType(String? type) {
+    if (type == null) return 'Equally';
+    switch (type) {
+      case AppConstants.splitEqual:
+        return 'Equally';
+      case AppConstants.splitPercentage:
+        return 'Percentage';
+      case AppConstants.splitCustom:
+        return 'Custom Amount';
+      case AppConstants.splitSingle:
+        return 'Single Member';
+      default:
+        return type;
+    }
+  }
+
   /// Returns a concise string describing all changes, e.g. "Amount: 500 ETB ➔ 600 ETB, Description: 'Food' ➔ 'Dinner'"
   String formatDiffSummary({Map<String, String>? memberNames}) {
     final diffs = <String>[];
 
-    if (originalDescription != proposedDescription && proposedDescription.isNotEmpty) {
+    if (originalDescription.trim() != proposedDescription.trim() && proposedDescription.isNotEmpty) {
       diffs.add('Description: "$originalDescription" ➔ "$proposedDescription"');
     }
 
-    if (originalAmount != proposedAmount && proposedAmount > 0) {
+    if ((originalAmount - proposedAmount).abs() > 0.009 && proposedAmount > 0) {
       diffs.add('Amount: ${originalAmount.toStringAsFixed(2)} ETB ➔ ${proposedAmount.toStringAsFixed(2)} ETB');
     }
 
-    if (originalCategory != null && proposedCategory != null && originalCategory != proposedCategory) {
-      diffs.add('Category: $originalCategory ➔ $proposedCategory');
+    final oldCat = originalCategory != null ? ExpenseCategory.find(originalCategory!).name : null;
+    final newCat = proposedCategory != null ? ExpenseCategory.find(proposedCategory!).name : null;
+    if (oldCat != null && newCat != null && oldCat != newCat) {
+      diffs.add('Category: $oldCat ➔ $newCat');
     }
 
     if (originalPaidBy != proposedPaidBy && proposedPaidBy.isNotEmpty) {
@@ -88,8 +107,26 @@ class PendingChange {
       diffs.add('Paid By: $oldName ➔ $newName');
     }
 
-    if (originalSplitType != null && proposedSplitType != null && originalSplitType != proposedSplitType) {
-      diffs.add('Split: $originalSplitType ➔ $proposedSplitType');
+    if (originalSplitType != proposedSplitType && proposedSplitType != null) {
+      diffs.add('Split: ${_formatSplitType(originalSplitType)} ➔ ${_formatSplitType(proposedSplitType)}');
+    } else if (originalSplitDetails != null || proposedSplitDetails != null) {
+      final oldD = originalSplitDetails ?? {};
+      final newD = proposedSplitDetails ?? {};
+      if (oldD.toString() != newD.toString()) {
+        diffs.add('Split: Ratios Updated');
+      }
+    }
+
+    if (originalSplitSingleMemberId != proposedSplitSingleMemberId && proposedSplitSingleMemberId != null) {
+      final oldM = memberNames?[originalSplitSingleMemberId] ?? originalSplitSingleMemberId ?? 'None';
+      final newM = memberNames?[proposedSplitSingleMemberId] ?? proposedSplitSingleMemberId!;
+      diffs.add('Assigned To: $oldM ➔ $newM');
+    }
+
+    final hadOldReceipt = originalReceiptUrl != null && originalReceiptUrl!.isNotEmpty;
+    final hasNewReceipt = proposedReceiptUrl != null && proposedReceiptUrl!.isNotEmpty;
+    if (hadOldReceipt != hasNewReceipt) {
+      diffs.add(hasNewReceipt ? 'Receipt: Added' : 'Receipt: Removed');
     }
 
     if (diffs.isEmpty) {
@@ -102,7 +139,7 @@ class PendingChange {
   List<PendingChangeDiffItem> getDetailedDiffs({Map<String, String>? memberNames}) {
     final items = <PendingChangeDiffItem>[];
 
-    if (originalDescription != proposedDescription && proposedDescription.isNotEmpty) {
+    if (originalDescription.trim() != proposedDescription.trim() && proposedDescription.isNotEmpty) {
       items.add(PendingChangeDiffItem(
         label: 'Description',
         oldValue: originalDescription,
@@ -110,7 +147,7 @@ class PendingChange {
       ));
     }
 
-    if (originalAmount != proposedAmount && proposedAmount > 0) {
+    if ((originalAmount - proposedAmount).abs() > 0.009 && proposedAmount > 0) {
       items.add(PendingChangeDiffItem(
         label: 'Amount',
         oldValue: '${originalAmount.toStringAsFixed(2)} ETB',
@@ -118,11 +155,13 @@ class PendingChange {
       ));
     }
 
-    if (originalCategory != null && proposedCategory != null && originalCategory != proposedCategory) {
+    final oldCat = originalCategory != null ? ExpenseCategory.find(originalCategory!).name : null;
+    final newCat = proposedCategory != null ? ExpenseCategory.find(proposedCategory!).name : null;
+    if (oldCat != null && newCat != null && oldCat != newCat) {
       items.add(PendingChangeDiffItem(
         label: 'Category',
-        oldValue: originalCategory!,
-        newValue: proposedCategory!,
+        oldValue: oldCat,
+        newValue: newCat,
       ));
     }
 
@@ -136,11 +175,41 @@ class PendingChange {
       ));
     }
 
-    if (originalSplitType != null && proposedSplitType != null && originalSplitType != proposedSplitType) {
+    if (originalSplitType != proposedSplitType && proposedSplitType != null) {
       items.add(PendingChangeDiffItem(
         label: 'Split Type',
-        oldValue: originalSplitType!,
-        newValue: proposedSplitType!,
+        oldValue: _formatSplitType(originalSplitType),
+        newValue: _formatSplitType(proposedSplitType),
+      ));
+    } else if (originalSplitDetails != null || proposedSplitDetails != null) {
+      final oldD = originalSplitDetails ?? {};
+      final newD = proposedSplitDetails ?? {};
+      if (oldD.toString() != newD.toString()) {
+        items.add(const PendingChangeDiffItem(
+          label: 'Split Ratios',
+          oldValue: 'Previous shares',
+          newValue: 'Adjusted shares',
+        ));
+      }
+    }
+
+    if (originalSplitSingleMemberId != proposedSplitSingleMemberId && proposedSplitSingleMemberId != null) {
+      final oldM = memberNames?[originalSplitSingleMemberId] ?? originalSplitSingleMemberId ?? 'None';
+      final newM = memberNames?[proposedSplitSingleMemberId] ?? proposedSplitSingleMemberId!;
+      items.add(PendingChangeDiffItem(
+        label: 'Assigned To',
+        oldValue: oldM,
+        newValue: newM,
+      ));
+    }
+
+    final hadOldReceipt = originalReceiptUrl != null && originalReceiptUrl!.isNotEmpty;
+    final hasNewReceipt = proposedReceiptUrl != null && proposedReceiptUrl!.isNotEmpty;
+    if (hadOldReceipt != hasNewReceipt) {
+      items.add(PendingChangeDiffItem(
+        label: 'Receipt',
+        oldValue: hadOldReceipt ? 'Attached' : 'None',
+        newValue: hasNewReceipt ? 'New image attached' : 'Removed',
       ));
     }
 
