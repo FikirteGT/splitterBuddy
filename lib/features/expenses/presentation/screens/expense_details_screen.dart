@@ -109,6 +109,11 @@ class ExpenseDetailsScreen extends StatelessWidget {
     final wsController = context.watch<WorkspaceController>();
     final currentWs = wsController.currentWorkspace;
 
+    final expController = context.watch<ExpenseController>();
+    final pendingChange = expController.pendingChanges
+        .where((p) => p.expenseId == expense.id && p.isPending)
+        .firstOrNull;
+
     final payerName = expense.paidBy == auth.uid
         ? 'You (${auth.displayName})'
         : (currentWs?.getMemberName(expense.paidBy) ?? 'Partner');
@@ -145,6 +150,47 @@ class ExpenseDetailsScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (pendingChange != null) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.badgeAmberBg,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.warning.withValues(alpha: 0.4)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.pending_actions_rounded, color: AppColors.warning, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Edit Request Pending (${pendingChange.requesterName})',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.warning,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Proposed changes: ${pendingChange.formatDiffSummary(memberNames: currentWs?.memberNames)}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textPrimary,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             // Header Amount Card
             Container(
               padding: const EdgeInsets.all(24),
