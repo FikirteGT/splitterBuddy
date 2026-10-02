@@ -11,6 +11,9 @@ class CustomButton extends StatelessWidget {
   final IconData? icon;
   final double? width;
   final double height;
+  final double? fontSize;
+  final double? iconSize;
+  final EdgeInsetsGeometry? padding;
 
   const CustomButton({
     super.key,
@@ -23,21 +26,29 @@ class CustomButton extends StatelessWidget {
     this.icon,
     this.width,
     this.height = 52,
+    this.fontSize,
+    this.iconSize,
+    this.padding,
   });
 
   @override
   Widget build(BuildContext context) {
     final effectiveBgColor = backgroundColor ?? (isOutlined ? Colors.transparent : AppColors.primary);
     final effectiveTextColor = textColor ?? (isOutlined ? AppColors.textPrimary : Colors.white);
+    final effectiveFontSize = fontSize ?? (height <= 44 ? 13.5 : 16.0);
+    final effectiveIconSize = iconSize ?? (height <= 44 ? 18.0 : 20.0);
+    final effectivePadding = padding ?? (height <= 44
+        ? const EdgeInsets.symmetric(horizontal: 12, vertical: 0)
+        : const EdgeInsets.symmetric(horizontal: 18, vertical: 12));
 
     Widget childContent;
     if (isLoading) {
-      childContent = const SizedBox(
-        width: 22,
-        height: 22,
+      childContent = SizedBox(
+        width: height <= 44 ? 18 : 22,
+        height: height <= 44 ? 18 : 22,
         child: CircularProgressIndicator(
-          strokeWidth: 2.5,
-          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+          strokeWidth: 2.2,
+          valueColor: AlwaysStoppedAnimation<Color>(effectiveTextColor),
         ),
       );
     } else if (icon != null) {
@@ -45,8 +56,8 @@ class CustomButton extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, size: 20, color: effectiveTextColor),
-          const SizedBox(width: 8),
+          Icon(icon, size: effectiveIconSize, color: effectiveTextColor),
+          const SizedBox(width: 6),
           Flexible(
             child: Text(
               text,
@@ -54,9 +65,9 @@ class CustomButton extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: effectiveTextColor,
-                fontSize: 16,
+                fontSize: effectiveFontSize,
                 fontWeight: FontWeight.w600,
-                letterSpacing: 0.2,
+                letterSpacing: 0.1,
               ),
             ),
           ),
@@ -70,9 +81,9 @@ class CustomButton extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: effectiveTextColor,
-          fontSize: 16,
+          fontSize: effectiveFontSize,
           fontWeight: FontWeight.w600,
-          letterSpacing: 0.2,
+          letterSpacing: 0.1,
         ),
       );
     }
@@ -84,7 +95,17 @@ class CustomButton extends StatelessWidget {
         child: OutlinedButton(
           onPressed: isLoading ? null : onPressed,
           style: OutlinedButton.styleFrom(
-            side: BorderSide(color: backgroundColor ?? AppColors.cardBorder, width: 1.5),
+            padding: effectivePadding,
+            minimumSize: Size(width ?? 0, height),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            foregroundColor: effectiveTextColor,
+            backgroundColor: backgroundColor != null
+                ? backgroundColor!.withValues(alpha: 0.08)
+                : Colors.transparent,
+            side: BorderSide(
+              color: backgroundColor ?? AppColors.cardBorder,
+              width: 1.5,
+            ),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
           child: childContent,
@@ -98,7 +119,11 @@ class CustomButton extends StatelessWidget {
       child: ElevatedButton(
         onPressed: isLoading ? null : onPressed,
         style: ElevatedButton.styleFrom(
+          padding: effectivePadding,
+          minimumSize: Size(width ?? 0, height),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           backgroundColor: effectiveBgColor,
+          foregroundColor: effectiveTextColor,
           disabledBackgroundColor: effectiveBgColor.withValues(alpha: 0.5),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           elevation: 0,
