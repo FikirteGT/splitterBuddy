@@ -52,6 +52,17 @@ class ExpenseRepository {
             .toList());
   }
 
+  Future<PendingChange?> getPendingChange(String workspaceId, String changeId) async {
+    if (workspaceId.isEmpty || changeId.isEmpty) return null;
+    try {
+      final doc = await _pendingChangesRef(workspaceId).doc(changeId).get();
+      if (!doc.exists || doc.data() == null) return null;
+      return PendingChange.fromMap(doc.data() as Map<String, dynamic>, doc.id);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<Expense> addExpense({
     required String workspaceId,
     required String periodId,
@@ -211,6 +222,10 @@ class ExpenseRepository {
 
         final resolvedPaidByName = newPaidByName ?? (newPaidBy == currentUserId ? currentUserName : 'Partner');
 
+        final diffSummary = expense.description != trimmedDesc || (expense.amount - roundedAmount).abs() > 0.009
+            ? '${expense.description != trimmedDesc ? 'Description: "${expense.description}" ➔ "$trimmedDesc"' : ''}${(expense.amount - roundedAmount).abs() > 0.009 ? ', Amount: ${expense.amount.toStringAsFixed(2)} ETB ➔ ${roundedAmount.toStringAsFixed(2)} ETB' : ''}'.trim()
+            : 'Expense details updated';
+
         final activityLog = ActivityLog(
           id: actDocRef.id,
           workspaceId: workspaceId,
@@ -223,6 +238,7 @@ class ExpenseRepository {
           previousAmount: expense.amount,
           paidBy: newPaidBy,
           paidByName: resolvedPaidByName,
+          details: diffSummary,
           timestamp: now,
         );
         batch.set(actDocRef, activityLog.toMap());
@@ -251,10 +267,10 @@ class ExpenseRepository {
           'paidBy': newPaidBy,
           'category': newCategory ?? expense.category,
           'splitType': newSplitType ?? expense.splitType,
-          if (newSplitDetails != null) 'splitDetails': newSplitDetails,
-          if (newSplitSingleMemberId != null) 'splitSingleMemberId': newSplitSingleMemberId,
-          if (newReceiptUrl != null) 'receiptUrl': newReceiptUrl,
-          if (newReceiptPath != null) 'receiptPath': newReceiptPath,
+          ...?newSplitDetails != null ? {'splitDetails': newSplitDetails} : null,
+          ...?newSplitSingleMemberId != null ? {'splitSingleMemberId': newSplitSingleMemberId} : null,
+          ...?newReceiptUrl != null ? {'receiptUrl': newReceiptUrl} : null,
+          ...?newReceiptPath != null ? {'receiptPath': newReceiptPath} : null,
         };
 
         final pendingChange = PendingChange(
@@ -281,11 +297,12 @@ class ExpenseRepository {
           actorName: currentUserName,
           action: AppConstants.actionProposedEdit,
           expenseId: expense.id,
-          expenseDescription: '$trimmedDesc ($diffSummary)',
+          expenseDescription: trimmedDesc,
           amount: roundedAmount,
           previousAmount: expense.amount,
           paidBy: newPaidBy,
           paidByName: resolvedPaidByName,
+          details: diffSummary,
           timestamp: now,
         );
 
@@ -378,11 +395,12 @@ class ExpenseRepository {
         actorName: reviewerName,
         action: AppConstants.actionApprovedEdit,
         expenseId: pendingChange.expenseId,
-        expenseDescription: '${pendingChange.proposedDescription} ($diffSummary)',
+        expenseDescription: pendingChange.proposedDescription,
         amount: pendingChange.proposedAmount,
         previousAmount: pendingChange.originalAmount,
         paidBy: pendingChange.proposedPaidBy,
         paidByName: memberNames?[pendingChange.proposedPaidBy] ?? pendingChange.proposedPaidBy,
+        details: diffSummary,
         timestamp: now,
       );
       batch.set(actDocRef, activityLog.toMap());
@@ -435,6 +453,7 @@ class ExpenseRepository {
       });
 
       // 2. Log activity
+      final diffSummary = pendingChange.formatDiffSummary(memberNames: memberNames);
       final activityLog = ActivityLog(
         id: actDocRef.id,
         workspaceId: workspaceId,
@@ -445,6 +464,7 @@ class ExpenseRepository {
         expenseDescription: pendingChange.originalDescription,
         amount: pendingChange.originalAmount,
         paidBy: pendingChange.originalPaidBy,
+        details: 'Declined: $diffSummary',
         timestamp: now,
       );
       batch.set(actDocRef, activityLog.toMap());
