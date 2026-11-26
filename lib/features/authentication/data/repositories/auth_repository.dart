@@ -201,6 +201,21 @@ class AuthRepository {
     }
   }
 
+  Future<void> sendPasswordResetEmail(String email) async {
+    try {
+      final trimmed = email.trim();
+      if (trimmed.isEmpty) {
+        throw const AuthException('Please enter your email address.');
+      }
+      await _firebaseAuth.sendPasswordResetEmail(email: trimmed);
+    } on FirebaseAuthException catch (e) {
+      throw AuthException(_mapFirebaseAuthError(e.code), e.code);
+    } catch (e) {
+      if (e is AuthException) rethrow;
+      throw AuthException('Failed to send reset email: ${e.toString()}');
+    }
+  }
+
   Future<void> signOut() async {
     try {
       await _firebaseAuth.signOut();

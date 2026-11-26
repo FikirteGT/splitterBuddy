@@ -161,6 +161,17 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  Future<String?> sendPasswordResetEmail(String email) async {
+    try {
+      await _authRepository.sendPasswordResetEmail(email);
+      return null;
+    } on AppException catch (e) {
+      return e.message;
+    } catch (e) {
+      return 'Failed to send password reset email. Please try again.';
+    }
+  }
+
   Future<void> signOut() async {
     _isLoading = true;
     notifyListeners();
